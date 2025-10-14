@@ -1,0 +1,53 @@
+# macOS
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db
+
+# Build artifacts
+build/
+*.app
+*.dmg
+*.dSYM
+DerivedData/
+
+# Temporary files generated during build
+*~
+*.tmp
+*.temp
+_icon_*.png
+AppIcon.iconset/
+
+# Xcode
+*.xcodeproj/
+*.xcworkspace/
+xcuserdata/
+*.mode1v3
+*.mode2v3
+*.perspectivev3
+!default.pbxuser
+*.pbxuser
+!default.mode1v3
+!default.mode2v3
+!default.perspectivev3
+
+# Swift Package Manager
+.build/
+Packages/
+Package.pins
+Package.resolved
+*.xcodeproj/
+
+# IDE files
+*.swp
+*.swo
+
+# Archives
+*.zip
+*.tar.gz
+
+# App Store Connect API Key
+private_keys/

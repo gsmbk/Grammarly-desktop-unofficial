@@ -29,36 +29,6 @@ The built app will be at: build/Grammarly Desktop (Unofficial).app
 Running
 - Double-click the app bundle from Finder: build/Grammarly Desktop (Unofficial).app
 
-Signing (optional, recommended)
-- Provide your Developer ID Application identity to sign the app during build:
-
-```bash
-SIGN_IDENTITY="Developer ID Application: Your Name (TEAMID)" \
-APP_NAME="Grammarly Desktop (Unofficial)" \
-bash scripts/build.sh
-```
-
-Packaging a DMG
-
-```bash
-APP_NAME="Grammarly Desktop (Unofficial)" bash scripts/package.sh
-```
-
-Notarization (optional)
-- First configure a notarytool keychain profile (one time):
-
-```bash
-xcrun notarytool store-credentials "notary-profile" --apple-id your@appleid.com --team-id TEAMID --password "@keychain:AC_PASSWORD"
-```
-
-- Then notarize and staple:
-
-```bash
-APP_NAME="Grammarly Desktop (Unofficial)" \
-ASC_KEYCHAIN_PROFILE="notary-profile" \
-NOTARIZE=1 \
-bash scripts/package.sh
-```
 
 Notes
 - This project uses a minimal script-based build (swiftc) instead of a full Xcode project for simplicity. You can still create/open an Xcode project later and import the Sources directory.

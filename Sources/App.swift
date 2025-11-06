@@ -41,30 +41,138 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 }
 
+final class URLConfigurationStore {
+    static let shared = URLConfigurationStore()
+    private let defaults = UserDefaults.standard
+    private let urlKey = "configuredURL"
+    private let defaultURL = "https://app.grammarly.com/?source=doc-title-bar"
+
+    private init() {}
+
+    func getURL() -> URL {
+        if let urlString = defaults.string(forKey: urlKey),
+           let url = URL(string: urlString) {
+            return url
+        }
+        return URL(string: defaultURL)!
+    }
+
+    func setURL(_ urlString: String) -> Bool {
+        guard let url = URL(string: urlString),
+              let scheme = url.scheme,
+              ["http", "https"].contains(scheme.lowercased()) else {
+            return false
+        }
+        defaults.set(urlString, forKey: urlKey)
+        return true
+    }
+
+    func hasConfiguredURL() -> Bool {
+        return defaults.string(forKey: urlKey) != nil
+    }
+
+    func clearURL() {
+        defaults.removeObject(forKey: urlKey)
+    }
+}
+
 final class WebContext: ObservableObject {
     static let shared = WebContext()
 
     let processPool = WKProcessPool()
     let dataStore = WKWebsiteDataStore.default()
-    // Fixed URL per requirements
-    @Published var startURL: URL = URL(string: "https://app.grammarly.com/?source=doc-title-bar")!
+    @Published var startURL: URL
+    @Published var allowAllDomains: Bool = false
 
-    private init() {}
-    
+    private init() {
+        self.startURL = URLConfigurationStore.shared.getURL()
+    }
+
+    func updateURL(_ url: URL) {
+        self.startURL = url
+    }
+
     func clearCache() {
         let dataTypes = WKWebsiteDataStore.allWebsiteDataTypes()
-        dataStore.removeData(ofTypes: dataTypes, modifiedSince: Date(timeIntervalSince1970: 0)) { 
+        dataStore.removeData(ofTypes: dataTypes, modifiedSince: Date(timeIntervalSince1970: 0)) {
             print("WebView cache cleared")
+        }
+    }
+}
+
+struct URLConfigurationPromptView: View {
+    @State private var urlString: String = ""
+    @State private var urlError: String? = nil
+    @Binding var showPrompt: Bool
+    @EnvironmentObject var webContext: WebContext
+
+    var body: some View {
+        VStack(spacing: 20) {
+            Image(systemName: "globe")
+                .font(.system(size: 60))
+                .foregroundStyle(.blue)
+
+            Text("Configure Website URL")
+                .font(.title)
+                .fontWeight(.bold)
+
+            Text("Enter the website URL you want to load in this application")
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+
+            VStack(alignment: .leading, spacing: 8) {
+                TextField("https://example.com", text: $urlString)
+                    .textFieldStyle(.roundedBorder)
+                    .frame(width: 400)
+
+                if let error = urlError {
+                    Text(error)
+                        .font(.caption)
+                        .foregroundStyle(.red)
+                }
+            }
+
+            HStack(spacing: 12) {
+                Button("Use Default (Grammarly)") {
+                    urlString = "https://app.grammarly.com/?source=doc-title-bar"
+                    saveAndContinue()
+                }
+                .buttonStyle(.bordered)
+
+                Button("Continue") {
+                    saveAndContinue()
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(urlString.isEmpty)
+            }
+        }
+        .padding(40)
+        .frame(width: 500, height: 350)
+    }
+
+    private func saveAndContinue() {
+        if URLConfigurationStore.shared.setURL(urlString) {
+            webContext.updateURL(URL(string: urlString)!)
+            showPrompt = false
+            NotificationCenter.default.post(name: .webHome, object: nil)
+        } else {
+            urlError = "Invalid URL. Must start with http:// or https://"
         }
     }
 }
 
 struct ContentView: View {
     @EnvironmentObject var webContext: WebContext
+    @State private var showURLPrompt: Bool = false
 
     var body: some View {
         VStack(spacing: 0) {
-            WebViewContainer(url: webContext.startURL)
+            if showURLPrompt {
+                URLConfigurationPromptView(showPrompt: $showURLPrompt)
+            } else {
+                WebViewContainer(url: webContext.startURL)
+            }
         }
         .toolbar {
             ToolbarItemGroup(placement: .navigation) {
@@ -75,6 +183,10 @@ struct ContentView: View {
                 Button(action: { webContext.clearCache() }) { Image(systemName: "trash") }.help("Clear Cache")
             }
         }
+        .onAppear {
+            // Show URL prompt only on first launch
+            showURLPrompt = !URLConfigurationStore.shared.hasConfiguredURL()
+        }
     }
 }
 
@@ -82,9 +194,48 @@ struct SettingsView: View {
     @State private var username: String = ""
     @State private var password: String = ""
     @State private var saved: Bool = false
+    @State private var urlString: String = ""
+    @State private var urlSaved: Bool = false
+    @State private var urlError: String? = nil
+    @State private var allowAllDomains: Bool = false
+    @EnvironmentObject var webContext: WebContext
 
     var body: some View {
         Form {
+            Section(header: Text("Website URL Configuration")) {
+                TextField("Enter website URL (e.g., https://example.com)", text: $urlString)
+                    .textContentType(.URL)
+                Toggle("Allow navigation to all domains", isOn: $allowAllDomains)
+                    .help("When disabled, only Grammarly and trusted domains are allowed")
+                HStack {
+                    Button("Save URL") {
+                        if URLConfigurationStore.shared.setURL(urlString) {
+                            webContext.updateURL(URL(string: urlString)!)
+                            webContext.allowAllDomains = allowAllDomains
+                            urlSaved = true
+                            urlError = nil
+                            // Post notification to reload the URL
+                            NotificationCenter.default.post(name: .webHome, object: nil)
+                        } else {
+                            urlError = "Invalid URL. Must start with http:// or https://"
+                            urlSaved = false
+                        }
+                    }
+                    Button("Reset to Default") {
+                        URLConfigurationStore.shared.clearURL()
+                        urlString = URLConfigurationStore.shared.getURL().absoluteString
+                        webContext.updateURL(URLConfigurationStore.shared.getURL())
+                        urlSaved = false
+                        urlError = nil
+                        NotificationCenter.default.post(name: .webHome, object: nil)
+                    }
+                    if urlSaved { Text("Saved").foregroundStyle(.green) }
+                    if let error = urlError { Text(error).foregroundStyle(.red).font(.caption) }
+                }
+            }
+
+            Divider()
+
             Section(header: Text("Credentials (stored in Keychain)")) {
                 TextField("Username (email)", text: $username)
                     .textContentType(.username)
@@ -106,13 +257,17 @@ struct SettingsView: View {
         }
         .padding(20)
         .onAppear {
+            // Load credentials
             if let creds = KeychainCredentialsStore.shared.load() {
                 username = creds.username
                 password = creds.password
                 saved = true
             }
+            // Load URL configuration
+            urlString = URLConfigurationStore.shared.getURL().absoluteString
+            allowAllDomains = webContext.allowAllDomains
         }
-        .frame(width: 480, height: 220)
+        .frame(width: 600, height: 400)
     }
 }
 
@@ -179,12 +334,20 @@ struct WebViewContainer: NSViewRepresentable {
         let parent: WebViewContainer
         init(_ parent: WebViewContainer) { self.parent = parent }
 
-        // Restrict main-frame navigation to Grammarly and reCAPTCHA-related domains; allow subframes.
+        // Restrict main-frame navigation based on allowAllDomains setting
         func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
             if let frame = navigationAction.targetFrame, frame.isMainFrame == false {
                 decisionHandler(.allow)
                 return
             }
+
+            // If allowAllDomains is enabled, allow all navigation
+            if WebContext.shared.allowAllDomains {
+                decisionHandler(.allow)
+                return
+            }
+
+            // Otherwise, restrict to Grammarly and trusted domains
             guard let host = navigationAction.request.url?.host?.lowercased() else { decisionHandler(.cancel); return }
             let allowedSuffixes = ["grammarly.com", "google.com", "gstatic.com", "recaptcha.net", "googleapis.com", "googleusercontent.com", "doubleclick.net", "googleanalytics.com", "intercom.io", "intercomcdn.com", "amplitude.com", "typekit.net", "cloudfront.net"]
             let isAllowed = allowedSuffixes.contains { sfx in host == sfx || host.hasSuffix("." + sfx) }

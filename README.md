@@ -24,6 +24,8 @@ DEFAULT_URL="https://app.grammarly.com/?source=doc-title-bar" \
 bash scripts/build.sh
 ```
 
+Optionally set `UNIVERSAL=1` to build a universal (arm64 + x86_64) binary.
+
 The built app will be at: build/Grammarly Desktop (Unofficial).app
 
 Running
@@ -34,4 +36,3 @@ Notes
 - This project uses a minimal script-based build (swiftc) instead of a full Xcode project for simplicity. You can still create/open an Xcode project later and import the Sources directory.
 - If Grammarly requires specific permissions (camera/microphone) for real-time features, macOS will prompt based on Info.plist keys already included.
 - If downloads don’t trigger automatically, ensure the page is initiating a download and that you’re on macOS 12+ (WKDownloadDelegate support).
-
